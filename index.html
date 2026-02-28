@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no"/>
+  <title>VR Villa + AI Assistant</title>
+  <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+  <style>
+    body { margin:0; overflow:hidden; background:#000; }
+    #ui {
+      position:fixed; bottom:12px; left:50%; transform:translateX(-50%);
+      z-index:999; display:flex; gap:8px; align-items:center;
+      background:rgba(0,0,0,0.75); padding:10px 14px; border-radius:12px;
+      flex-wrap:wrap; justify-content:center;
+    }
+    #ui button {
+      background:#ff1493; color:#fff; border:none;
+      padding:9px 14px; border-radius:6px; font-weight:bold;
+      font-size:13px; cursor:pointer; touch-action:manipulation;
+    }
+    #ui label { color:#fff; font-family:Arial,sans-serif; font-size:13px; }
+    #ui input[type=range]{ width:80px; accent-color:#ff1493; }
+    #status { color:#ccc; font-family:Arial,sans-serif; font-size:12px; }
+    #aiPanel {
+      position:fixed; top:0; left:0; right:0; bottom:0;
+      background:rgba(0,0,0,0.85); z-index:1000;
+      display:none; flex-direction:column;
+      align-items:center; justify-content:center; padding:20px;
+    }
+    #aiPanel.open { display:flex; }
+    #aiChat {
+      width:100%; max-width:420px; background:#111;
+      border-radius:14px; padding:16px;
+      display:flex; flex-direction:column; gap:10px;
+    }
+    #aiTitle { color:#ff1493; font-family:Arial,sans-serif; font-size:16px; font-weight:bold; text-align:center; }
+    #aiMessages {
+      height:260px; overflow-y:auto;
+      display:flex; flex-direction:column; gap:8px; padding:4px;
+    }
+    .msg { padding:9px 12px; border-radius:10px; font-family:Arial,sans-serif; font-size:13px; line-height:1.5; max-width:90%; }
+    .msg.user { background:#ff1493; color:#fff; align-self:flex-end; }
+    .msg.ai { background:#222; color:#eee; align-self:flex-start; }
+    .msg.loading { background:#222; color:#aaa; align-self:flex-start; font-style:italic; }
+    #aiInputRow { display:flex; gap:8px; }
+    #aiInput {
+      flex:1; background:#222; border:1px solid #444; border-radius:8px;
+      color:#fff; padding:9px 12px; font-size:13px; font-family:Arial,sans-serif; outline:none;
+    }
+    #aiSend { background:#ff1493; color:#fff; border:none; border-radius:8px; padding:9px 14px; font-weight:bold; cursor:pointer; font-size:13px; }
+    #aiClose { background:#333; color:#fff; border:none; border-radius:8px; padding:8px; cursor:pointer; font-size:13px; width:100%; }
+    #hint {
+      position:fixed; top:10px; left:50%; transform:translateX(-50%);
+      color:#fff; font-family:Arial,sans-serif; font-size:12px;
+      background:rgba(0,0,0,0.6); padding:6px 12px; border-radius:8px;
+      z-index:999; transition:opacity 1s;
+    }
+  </style>
+</head>
+<body>
+
+<script>
+  // =============================================
+  // API AÇARINIZI BURAYA YAZIN:
+  const ANTHROPIC_API_KEY = "BURAYA_API_ACARINIZI_YAZIN";
+  // =============================================
+</script>
+
+<div id="hint">👆 Sürüşdür — bax | 🤖 AI ilə danışmaq üçün "AI" düyməsinə bas</div>
+
+<div id="ui">
+  <button id="btnPlay">▶ PLAY</button>
+  <button id="btnNext">⏭ NEXT</button>
+  <span id="status">Video 1/3</span>
+  <label>🔊 <input type="range" id="vol" min="0" max="1" step="0.05" value="0.8"></label>
+  <button id="btnAI">🤖 AI</button>
+</div>
+
+<div id="aiPanel">
+  <div id="aiChat">
+    <div id="aiTitle">🤖 VR Villa AI Assistantı</div>
+    <div id="aiMessages">
+      <div class="msg ai">Salam! Mən VR Villa-nın AI assistantıyam. Sizə necə kömək edə bilərəm?</div>
+    </div>
+    <div id="aiInputRow">
+      <input id="aiInput" type="text" placeholder="Sualınızı yazın..." />
+      <button id="aiSend">➤</button>
+    </div>
+    <button id="aiClose">✕ Bağla</button>
+  </div>
+</div>
+
+<a-scene
+  renderer="antialias:false; colorManagement:true;"
+  vr-mode-ui="enabled:true"
+  loading-screen="backgroundColor:#0a0a1a; dotsColor:#ff1493"
+>
+  <a-assets timeout="15000">
+    <video id="v1" src="https://cdn.aframe.io/videos/bunny.mp4" crossorigin="anonymous" loop playsinline webkit-playsinline></video>
+    <video id="v2" src="https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4" crossorigin="anonymous" loop playsinline webkit-playsinline></video>
+    <video id="v3" src="https://www.w3schools.com/html/mov_bbb.mp4" crossorigin="anonymous" loop playsinline webkit-playsinline></video>
+  </a-assets>
+
+  <a-sky color="#0a0820"></a-sky>
+
+  <a-entity id="rig" position="0 0 14">
+    <a-entity camera
+      look-controls="magicWindowTrackingEnabled:true; touchEnabled:true; pointerLockEnabled:false"
+      wasd-controls="acceleration:25"
+      position="0 1.65 0">
+      <a-cursor color="#00ffff" fuse="false"></a-cursor>
+    </a-entity>
+  </a-entity>
+
+  <a-light type="ambient" color="#ffffff" intensity="0.7"></a-light>
+  <a-light type="directional" color="#ffffff" intensity="0.6" position="5 10 5"></a-light>
+
+  <a-plane rotation="-90 0 0" width="300" height="300" position="0 0 0" material="color:#1a2a1a; roughness:1"></a-plane>
+  <a-box position="0 0.02 12" width="4" height="0.04" depth="10" material="color:#222222; roughness:1"></a-box>
+
+  <a-entity position="0 0 -5">
+    <a-box position="0 0.05 0" width="16" height="0.1" depth="14" material="color:#5a3a1a; roughness:0.9"></a-box>
+    <a-box position="0 2.5 -7"   width="16"  height="5" depth="0.2" material="color:#ccccdd"></a-box>
+    <a-box position="-8 2.5 0"   width="0.2" height="5" depth="14"  material="color:#ccccdd"></a-box>
+    <a-box position="8 2.5 0"    width="0.2" height="5" depth="14"  material="color:#ccccdd"></a-box>
+    <a-box position="-5.5 2.5 7" width="5"   height="5" depth="0.2" material="color:#ccccdd"></a-box>
+    <a-box position="5.5 2.5 7"  width="5"   height="5" depth="0.2" material="color:#ccccdd"></a-box>
+    <a-box position="0 4.2 7"    width="6"   height="1.6" depth="0.2" material="color:#ccccdd"></a-box>
+    <a-box position="0 5.05 0" width="16.3" height="0.1" depth="14.3" material="color:#aaaacc"></a-box>
+    <a-box position="0 4.99 0" width="2.5" height="0.05" depth="2.5" material="color:#ffffff; emissive:#ffffff; emissiveIntensity:1"></a-box>
+    <a-light type="point" position="0 4.8 0" color="#fff5d0" intensity="1.5" distance="14"></a-light>
+    <a-box position="0 2.2 -6.88" width="5.5" height="3.2" depth="0.1" material="color:#050505"></a-box>
+    <a-video id="tv" src="#v1" position="0 2.2 -6.8" width="5.2" height="3.0"></a-video>
+    <a-box position="0 0.3 -6.6" width="4" height="0.6" depth="0.5" material="color:#1a1a1a"></a-box>
+    <a-box position="0 0.4 3"    width="4.5" height="0.8" depth="1.2" material="color:#7a2050; roughness:1"></a-box>
+    <a-box position="0 0.95 3.6" width="4.5" height="0.7" depth="0.2" material="color:#5a1040"></a-box>
+    <a-box position="-2.35 0.65 3" width="0.2" height="0.5" depth="1.2" material="color:#5a1040"></a-box>
+    <a-box position=" 2.35 0.65 3" width="0.2" height="0.5" depth="1.2" material="color:#5a1040"></a-box>
+    <a-box position="0 0.34 1.5" width="1.8" height="0.07" depth="0.9" material="color:#6b3a12"></a-box>
+    <a-box position="-0.8 0.16 1.1" width="0.06" height="0.6" depth="0.06" material="color:#4a2808"></a-box>
+    <a-box position=" 0.8 0.16 1.1" width="0.06" height="0.6" depth="0.06" material="color:#4a2808"></a-box>
+    <a-box position="-0.8 0.16 1.9" width="0.06" height="0.6" depth="0.06" material="color:#4a2808"></a-box>
+    <a-box position=" 0.8 0.16 1.9" width="0.06" height="0.6" depth="0.06" material="color:#4a2808"></a-box>
+    <a-box position="-5.5 0.4 1.5" width="1.2" height="0.7" depth="1.0" material="color:#3a3a9a; roughness:1"></a-box>
+    <a-box position="-5.5 0.9 2.0" width="1.2" height="0.6" depth="0.15" material="color:#2a2a7a"></a-box>
+    <a-box      position="-5.5 0.55 3.2" width="0.65" height="0.55" depth="0.65" material="color:#2a1a0a"></a-box>
+    <a-cylinder position="-5.5 0.84 3.2" radius="0.03" height="0.55" material="color:#999"></a-cylinder>
+    <a-sphere   position="-5.5 1.15 3.2" radius="0.14" material="color:#ffffaa; emissive:#ffffaa; emissiveIntensity:1.2"></a-sphere>
+    <a-light type="point" position="-5.5 1.1 3.2" color="#ffdd88" intensity="0.9" distance="5"></a-light>
+    <a-box position="-7.85 2.2 -4" width="0.15" height="3.2" depth="2.2" material="color:#4a2808"></a-box>
+    <a-box position="-7.78 1.1 -4" width="0.08" height="0.06" depth="2.2" material="color:#6a3810"></a-box>
+    <a-box position="-7.78 2.1 -4" width="0.08" height="0.06" depth="2.2" material="color:#6a3810"></a-box>
+    <a-box position="-7.78 3.1 -4" width="0.08" height="0.06" depth="2.2" material="color:#6a3810"></a-box>
+    <a-box position="-7.73 1.32 -3.5" width="0.07" height="0.38" depth="0.18" material="color:#c0392b"></a-box>
+    <a-box position="-7.73 1.32 -3.8" width="0.07" height="0.32" depth="0.18" material="color:#2980b9"></a-box>
+    <a-box position="-7.73 1.32 -4.1" width="0.07" height="0.42" depth="0.18" material="color:#27ae60"></a-box>
+    <a-box position="-7.73 2.32 -3.7" width="0.07" height="0.36" depth="0.18" material="color:#f39c12"></a-box>
+    <a-box position="-7.73 2.32 -4.0" width="0.07" height="0.40" depth="0.18" material="color:#8e44ad"></a-box>
+    <a-box position="-8 2.5 -1" width="4.5" height="5" depth="0.15" material="color:#bbbbcc"></a-box>
+    <a-box position=" 8 2.5 -1" width="4.5" height="5" depth="0.15" material="color:#bbbbcc"></a-box>
+    <a-box position="0 4.2 -1"  width="7"   height="1.6" depth="0.15" material="color:#bbbbcc"></a-box>
+    <a-box position="3.5 0.2 -4"    width="3.5" height="0.4"  depth="4.5" material="color:#1a0f05"></a-box>
+    <a-box position="3.5 0.45 -4"   width="3.3" height="0.28" depth="4.3" material="color:#f0ede0"></a-box>
+    <a-box position="3.5 0.6 -5"    width="3.3" height="0.14" depth="3"   material="color:#3a5f9a"></a-box>
+    <a-box position="2.8 0.7 -2.3"  width="1.0" height="0.18" depth="0.65" material="color:#ffffff"></a-box>
+    <a-box position="4.2 0.7 -2.3"  width="1.0" height="0.18" depth="0.65" material="color:#ffffff"></a-box>
+    <a-box position="3.5 1.1 -6.25" width="3.5" height="1.8"  depth="0.18" material="color:#2a1a0a"></a-box>
+    <a-box    position="1.5 0.5 -2.3"  width="0.65" height="0.55" depth="0.65" material="color:#2a1a0a"></a-box>
+    <a-box    position="5.5 0.5 -2.3"  width="0.65" height="0.55" depth="0.65" material="color:#2a1a0a"></a-box>
+    <a-sphere position="1.5 0.94 -2.3" radius="0.11" material="color:#ffffbb; emissive:#ffffbb; emissiveIntensity:0.9"></a-sphere>
+    <a-sphere position="5.5 0.94 -2.3" radius="0.11" material="color:#ffffbb; emissive:#ffffbb; emissiveIntensity:0.9"></a-sphere>
+    <a-light type="point" position="1.5 1.0 -2.3" color="#ffdd88" intensity="0.6" distance="4"></a-light>
+    <a-light type="point" position="5.5 1.0 -2.3" color="#ffdd88" intensity="0.6" distance="4"></a-light>
+    <a-box position="-5.5 2.5 -4.5" width="2.5" height="5" depth="1.1" material="color:#1a1a2a"></a-box>
+    <a-box position="3 4.99 -4" width="1.5" height="0.05" depth="1.5" material="color:#ffffff; emissive:#ffffff; emissiveIntensity:1"></a-box>
+    <a-light type="point" position="3 4.7 -4" color="#fff5d0" intensity="1.2" distance="8"></a-light>
+    <a-box position="-1 0.2  -0.3" width="1.8" height="0.3" depth="1.4" material="color:#6b3810"></a-box>
+    <a-box position="-1 0.8  -1.0" width="1.8" height="0.3" depth="1.4" material="color:#6b3810"></a-box>
+    <a-box position="-1 1.4  -1.7" width="1.8" height="0.3" depth="1.4" material="color:#6b3810"></a-box>
+    <a-box position="-1 2.0  -2.4" width="1.8" height="0.3" depth="1.4" material="color:#6b3810"></a-box>
+    <a-box position="-1 2.6  -3.1" width="1.8" height="0.3" depth="1.4" material="color:#6b3810"></a-box>
+    <a-box position="-1 3.2  -3.8" width="1.8" height="0.3" depth="1.4" material="color:#6b3810"></a-box>
+    <a-box position="-1 3.8  -4.5" width="1.8" height="0.3" depth="1.4" material="color:#6b3810"></a-box>
+    <a-box position="-1 4.4  -5.2" width="1.8" height="0.3" depth="1.4" material="color:#6b3810"></a-box>
+    <a-box position="-1 5.05 -5.9" width="1.8" height="0.3" depth="1.4" material="color:#6b3810"></a-box>
+    <a-box position="4.5 5.1 -2"    width="7"   height="0.12" depth="10"   material="color:#5a3a1a"></a-box>
+    <a-box position="1.05 7.6 -2"   width="0.2" height="5"    depth="10"   material="color:#ccccdd"></a-box>
+    <a-box position="8 7.6 -2"      width="0.2" height="5"    depth="10"   material="color:#ccccdd"></a-box>
+    <a-box position="4.5 7.6 -7"    width="7"   height="5"    depth="0.2"  material="color:#ccccdd"></a-box>
+    <a-box position="4.5 7.6  3"    width="7"   height="5"    depth="0.2"  material="color:#ccccdd"></a-box>
+    <a-box position="4.5 10.06 -2"  width="7.2" height="0.1"  depth="10.2" material="color:#aaaacc"></a-box>
+    <a-box position="1.05 5.65 -2"  width="0.06" height="1.1" depth="9.8"  material="color:#888888"></a-box>
+    <a-box position="6.5 5.75 0"     width="2.2"  height="0.07" depth="1.0"  material="color:#4a3010"></a-box>
+    <a-box position="5.5 5.44 0.45"  width="0.07" height="0.62" depth="0.07" material="color:#3a2010"></a-box>
+    <a-box position="5.5 5.44 -0.45" width="0.07" height="0.62" depth="0.07" material="color:#3a2010"></a-box>
+    <a-box position="7.5 5.44 0.45"  width="0.07" height="0.62" depth="0.07" material="color:#3a2010"></a-box>
+    <a-box position="7.5 5.44 -0.45" width="0.07" height="0.62" depth="0.07" material="color:#3a2010"></a-box>
+    <a-box position="6.5 6.15 -0.35" width="1.3" height="0.75" depth="0.06" material="color:#111111; emissive:#112233; emissiveIntensity:0.5"></a-box>
+    <a-box position="4.5 9.99 -2" width="1.5" height="0.05" depth="1.5" material="color:#ffffff; emissive:#ffffff; emissiveIntensity:1"></a-box>
+    <a-light type="point" position="4.5 9.6 -2" color="#fff5d0" intensity="1.2" distance="9"></a-light>
+  </a-entity>
+
+  <a-box position="-16 0.15 -10" width="8" height="0.7" depth="5" material="color:#1a6fa0; opacity:0.92; transparent:true"></a-box>
+  <a-light type="point" position="-16 0.5 -10" color="#00aaff" intensity="1.5" distance="7"></a-light>
+  <a-box position="-14 0.05 -3" width="10" height="0.1" depth="6" material="color:#c8a87a; roughness:0.8"></a-box>
+  <a-cylinder position="12 3 7"    radius="0.2" height="6" material="color:#5a3a00"></a-cylinder>
+  <a-sphere   position="12 6.5 7"  radius="2"   material="color:#1a6a00; opacity:0.95; transparent:true"></a-sphere>
+  <a-cylinder position="-20 3 5"   radius="0.2" height="6" material="color:#5a3a00"></a-cylinder>
+  <a-sphere   position="-20 6.5 5" radius="2"   material="color:#1a6a00; opacity:0.95; transparent:true"></a-sphere>
+  <a-cone position=" 60 15 -120" radius-bottom="45" height="30" material="color:#111122"></a-cone>
+  <a-cone position="-60 12 -120" radius-bottom="38" height="24" material="color:#111122"></a-cone>
+  <a-sphere position="-35 55 -110" radius="5" material="color:#ffffee; emissive:#ffffee; emissiveIntensity:0.7"></a-sphere>
+
+</a-scene>
+
+<script>
+  // ── Video Funksiyaları ──
+  const vids = ['#v1','#v2','#v3'];
+  let cur = 0, playing = false;
+  const tv   = document.querySelector('#tv');
+  const btnP = document.getElementById('btnPlay');
+  const btnN = document.getElementById('btnNext');
+  const vol  = document.getElementById('vol');
+  const stat = document.getElementById('status');
+
+  function vEl(){ return document.querySelector(vids[cur]); }
+  function tryPlay(el){
+    el.muted = false; el.volume = parseFloat(vol.value);
+    el.play().catch(()=>{ el.muted = true; el.play().catch(()=>{}); });
+  }
+  btnP.addEventListener('click', ()=>{
+    const v = vEl();
+    if(playing){ v.pause(); btnP.textContent='▶ PLAY'; playing=false; }
+    else { tryPlay(v); btnP.textContent='⏸ PAUSE'; playing=true; }
+  });
+  btnN.addEventListener('click', ()=>{
+    vEl().pause(); cur=(cur+1)%vids.length;
+    tv.setAttribute('src', vids[cur]); tryPlay(vEl());
+    btnP.textContent='⏸ PAUSE'; playing=true;
+    stat.textContent=`Video ${cur+1}/${vids.length}`;
+  });
+  vol.addEventListener('input', ()=>{ vEl().volume=parseFloat(vol.value); });
+  document.addEventListener('touchend', function u(){ vEl().muted=false; document.removeEventListener('touchend',u); },{once:true});
+  setTimeout(()=>{ const h=document.getElementById('hint'); if(h){ h.style.opacity='0'; setTimeout(()=>{ if(h.parentNode)h.remove(); },1000); } },5000);
+
+  // ── AI Assistant Funksiyaları ──
+  const aiPanel    = document.getElementById('aiPanel');
+  const aiMessages = document.getElementById('aiMessages');
+  const aiInput    = document.getElementById('aiInput');
+  const aiSend     = document.getElementById('aiSend');
+  const aiClose    = document.getElementById('aiClose');
+  const btnAI      = document.getElementById('btnAI');
+  let chatHistory  = [];
+
+  btnAI.addEventListener('click', ()=>{ aiPanel.classList.add('open'); aiInput.focus(); });
+  aiClose.addEventListener('click', ()=>{ aiPanel.classList.remove('open'); });
+
+  function addMsg(text, role){
+    const div = document.createElement('div');
+    div.className = 'msg ' + role;
+    div.textContent = text;
+    aiMessages.appendChild(div);
+    aiMessages.scrollTop = aiMessages.scrollHeight;
+    return div;
+  }
+
+  async function sendToAI(userText){
+    if(!userText.trim()) return;
+    addMsg(userText, 'user');
+    aiInput.value = '';
+    chatHistory.push({ role:'user', content:userText });
+    const loading = addMsg('Yazır...', 'loading');
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key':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"
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true'
+        },
+        body: JSON.stringify({
+          model: 'claude-3-haiku-20240307',
+          max_tokens: 500,
+          system: 'Sən VR Villa-nın AI assistantısan. Azərbaycan dilində qısa və mehriban cavablar ver.',
+          messages: chatHistory
+        })
+      });
+      const data = await res.json();
+      if(data.content && data.content){
+        const txt = data.content.text;
+        loading.remove();
+        addMsg(txt, 'ai');
+        chatHistory.push({ role:'assistant', content:txt });
+      } else {
+        loading.textContent = 'Xəta: API açarını yoxlayın.';
+        loading.style.color = '#f66';
+      }
+    } catch(e){
+      loading.textContent = 'Bağlantı xətası: ' + e.message;
+      loading.style.color = '#f66';
+    }
+  }
+
+  aiSend.addEventListener('click', ()=> sendToAI(aiInput.value));
+  aiInput.addEventListener('keydown', (e)=>{ if(e.key==='Enter') sendToAI(aiInput.value); });
+</script>
+
+</body>
+</html>
